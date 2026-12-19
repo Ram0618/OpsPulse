@@ -6,3 +6,5 @@ dist/
 coverage/
 .code0/
 *.log
+
+client/.vite/
