@@ -6,6 +6,21 @@ import App from '../src/App.jsx';
 
 afterEach(() => vi.unstubAllGlobals());
 
+const emptyDashboard = {
+  services: [],
+  history: [],
+  recent: [],
+  hours: 24,
+  serviceCount: 0,
+  openIncidents: 0,
+  totalChecks: 0,
+  unknownChecks: 0,
+  conclusiveChecks: 0,
+  successfulChecks: 0,
+  uptime: null,
+  averageMs: null,
+};
+
 it('preserves the edit draft through a list refresh and a failed PATCH, and blocks duplicate saves', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const dialogs = window.HTMLDialogElement.prototype;
@@ -20,7 +35,7 @@ it('preserves the edit draft through a list refresh and a failed PATCH, and bloc
   const pending = Promise.withResolvers();
   const fetch = vi.fn(async (url, options) => {
     if (options.method === 'PATCH') return pending.promise;
-    const data = url === '/api/services' ? [{ ...service }] : { services: [], history: [] };
+    const data = url === '/api/services' ? [{ ...service }] : emptyDashboard;
     return { ok: true, json: async () => ({ data }) };
   });
   vi.stubGlobal('fetch', fetch);
@@ -69,13 +84,18 @@ it('registers, renders owned services, submits a manual check and signs out', as
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const service = { _id: 'abc', name: 'Catalog', url: 'https://example.com', intervalSeconds: 60 };
   const log = [];
+  let firstCheck = true;
   vi.stubGlobal('fetch', async (url, options) => {
     log.push({ url, options });
+    if (url.endsWith('/checks') && firstCheck) {
+      firstCheck = false;
+      return new Response('truncated', { status: 201 });
+    }
     const fixtures = {
       '/api/auth/register': { token: 'fixture' },
-      '/api/dashboard': { serviceCount: 1, openIncidents: 0, uptime: null, history: [] },
+      '/api/dashboard': emptyDashboard,
       '/api/services': [service],
-      '/api/services/abc/checks': { healthy: true },
+      '/api/services/abc/checks': { _id: 'check', healthy: true },
     };
     return { ok: true, status: 200, json: async () => ({ data: fixtures[url] }) };
   });
@@ -98,6 +118,12 @@ it('registers, renders owned services, submits a manual check and signs out', as
     await click('services');
     expect(host.textContent).toContain('Catalog');
     await click('Check now');
+    expect(host.textContent).not.toContain('Check completed.');
+    expect(host.querySelector('[role=alert]')?.textContent).toMatch(/invalid response/i);
+    expect(log.at(-1).options.method).toBe('POST');
+    await click('Check now');
+    expect(host.textContent).toContain('Check completed.');
+    expect(host.querySelector('[role=alert]')).toBeNull();
     expect(log).toContainEqual(
       expect.objectContaining({
         url: '/api/services/abc/checks',
@@ -122,9 +148,10 @@ it('retries a failed dashboard read and pages through check history and filtered
     requests.push(path);
     if (requests.length === 1)
       return { ok: false, status: 503, json: async () => ({ error: 'Read unavailable' }) };
+    if (requests.length === 2) return new Response('<html>Unavailable</html>', { status: 200 });
     const url = new URL(path, 'https://fixture.invalid');
     const page = Number(url.searchParams.get('page') || 1);
-    let data = { services: [], history: [] };
+    let data = emptyDashboard;
     if (url.pathname === '/api/services') data = [service];
     if (url.pathname.endsWith('/checks') || url.pathname.endsWith('/incidents'))
       data = { service, page, items: [], hasMore: page === 1 };
@@ -140,8 +167,13 @@ it('retries a failed dashboard read and pages through check history and filtered
     );
   try {
     await act(async () => root.render(<App />));
+    expect(host.querySelector('[role=alert]').textContent).toContain('Read unavailable');
+    await click('Retry');
+    expect(host.querySelector('[role=alert]')?.textContent).toMatch(/invalid response/i);
+    expect(host.textContent).not.toContain('Loading.');
     await click('Retry');
     expect(host.querySelector('h2').textContent).toBe('Dashboard');
+    expect(host.querySelector('[role=alert]')).toBeNull();
     await click('services');
     await click('Details');
     await click('Next');
@@ -189,7 +221,7 @@ it('allows a slow dashboard read to finish before polling and cancels it on navi
     await act(async () => vi.advanceTimersByTimeAsync(31000));
     expect(fetch).toHaveBeenCalledTimes(1);
     await act(async () =>
-      first.resolve({ ok: true, json: async () => ({ data: { history: [] } }) }),
+      first.resolve({ ok: true, json: async () => ({ data: emptyDashboard }) }),
     );
     await act(async () => vi.advanceTimersByTimeAsync(30000));
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -199,7 +231,7 @@ it('allows a slow dashboard read to finish before polling and cancels it on navi
     );
     expect(signal.aborted).toBe(true);
     await act(async () =>
-      second.resolve({ ok: true, json: async () => ({ data: { history: [] } }) }),
+      second.resolve({ ok: true, json: async () => ({ data: emptyDashboard }) }),
     );
     expect(host.querySelector('main h2').textContent).toBe('Services');
   } finally {
@@ -216,6 +248,7 @@ it('retries a failed incident list and pages through the active filters', async 
   let unavailable = true;
   const fetch = vi.fn(async (path) => {
     const url = new URL(path, 'https://fixture.example');
+    if (url.pathname === '/api/dashboard') return Response.json({ data: emptyDashboard });
     if (url.pathname === '/api/incidents' && unavailable) {
       unavailable = false;
       return { ok: false, json: async () => ({ error: 'List unavailable' }) };
