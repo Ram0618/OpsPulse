@@ -1,5 +1,21 @@
 # OpsPulse progress
 
+## December 19 — Live Atlas verification of checkpoint 541a790 (Codex)
+
+Verified on `code0/opspulse-monitoring-mvp` using the Atlas database `opspulse_test`. The initial sandbox connection returned `ECONNREFUSED`; host-network authentication and ping succeeded. The first test invocation skipped because the dedicated credential was absent. On retry the supplied credential passed the existing single-role guard, `readWrite` on `opspulse_test`. The application database was used only for read-only checks.
+
+| Check | Live evidence |
+| --- | --- |
+| Connectivity and indexes | Atlas returned `ping.ok = 1`. All seven declared indexes matched across the four models. Duplicate registration returned HTTP 409, and a second active incident for the same service raised MongoDB duplicate-key error 11000. |
+| Registration and authentication | Registration returned 201, valid login 200, incorrect password 401 and anonymous service access 401. The same account could log in again after the backend restart. |
+| CRUD and isolation | The integration suite created, read, updated and deleted a service. The other disposable user received 404 for access, edits, deletion, history and manual checks. Its service list, incident list and dashboard excluded the owner's records. |
+| Manual checks, incidents and recovery | A live manual request to the intentional 404 endpoint opened an incident. On a separate service, a controlled HTTP 503 opened another incident. After restart, the production scheduler received a live HTTP 200 from Wikipedia and resolved that same incident at the check timestamp, `2026-12-19T13:17:20.581Z`. The independent 404 incident remained open. |
+| Restart persistence | The first backend process (PID 27872) shut down before the second started (PID 28448). After fresh login through the restarted API, the service, its 503 check and its still-open incident had the same IDs as before shutdown. |
+
+**Suite evidence.** From `server/`, `node node_modules/vitest/vitest.mjs run tests/integration/services.test.mjs --reporter=verbose` reported **1 passed, 0 skipped** in 4.15 s, run `af01c488-22a9-4bff-9e8c-357566bb81c8`. Both run-specific account emails were absent after teardown. The suite used controlled transport responses and real Atlas transactions.
+
+**Restart and cleanup evidence.** A separate in-memory harness launched the backend twice on loopback, run `ecb83299-1fe4-4b3f-96d7-fcd01acc27fb`. It restricted scheduler claims to the disposable service and made that service due after verifying persistence. Only its opening 503 was simulated. Teardown stopped the backend, removed records scoped to the run's account and service IDs, and verified **0 users, 0 services, 0 checks and 0 incidents** for that owner. This verifies application-process restart persistence; no Atlas cluster restart was performed.
+
 ## December 19 — Identify outbound monitoring requests (Codex)
 
 On Node.js 24.24.0, the original probe sent `GET /` to Wikipedia with `Host: www.wikipedia.org` and `Connection: close` but no User-Agent. Wikipedia returned HTTP 403 and asked the client to set a User-Agent. Standalone Node fetch and cURL returned 200. Both Node requests connected to the same IP with the same hostname and verified TLS. Adding only an OpsPulse identifier to the pinned request in memory produced 200.

@@ -82,7 +82,7 @@ All paths below start with `/api`. Except for health and authentication, send `A
 
 ## Verification
 
-The December 19 refactor passed 22 server and 12 client unit tests, lint, formatting, the production build, and the controlled jsdom, Edge and Chrome journeys. The final JavaScript bundle was 662.86 kB (198.32 kB gzip). The live Atlas suite skipped without a dedicated test URI. Detailed results and limitations are in the [refactor verification log](PROGRESS.md).
+At checkpoint `541a790`, the dedicated live Atlas integration suite passed. It verified service CRUD, cross-user isolation, indexes and duplicate-key enforcement. A separate run verified fresh login and persisted service, check and incident IDs after restarting the backend. A scheduled live HTTP 200 resolved an incident opened with a controlled 503, while a separate live 404 incident stayed open. [Verification evidence and cleanup](PROGRESS.md#december-19--live-atlas-verification-of-checkpoint-541a790-codex)
 
 Use the root scripts when contributing. Run them in this order so the browser tests exercise the current production build.
 
@@ -144,7 +144,7 @@ On December 18, Codex verified 21 backend and eight frontend unit tests and buil
 
 Ram separately ran the database suite against the live Atlas database `opspulse_test`. Vitest reported **1 passed in 2.20 seconds**. With controlled HTTP probe responses and real database transactions, the suite verified cross-user isolation, incident deduplication and recovery, dashboard uptime and scoped deletion. [Run record](PROGRESS.md#december-18--live-atlas-integration-passed)
 
-On December 19, the edit and URL-history changes passed 21 backend tests, 10 client tests, the production build and the jsdom, Edge and Chrome fixture journeys. Both native browsers verified saved changes across a page reload. The build reported a 662.56 kB JavaScript chunk. The expanded live Atlas test skipped in this environment and still needs a run with the dedicated test URI.
+On December 19, the edit and URL-history changes passed 21 backend tests, 10 client tests, the production build and the jsdom, Edge and Chrome fixture journeys. Both native browsers verified saved changes across a page reload. The build reported a 662.56 kB JavaScript chunk. The expanded Atlas suite subsequently passed at checkpoint `541a790`.
 
 ### Public probe results on December 18
 
