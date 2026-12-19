@@ -1,0 +1,19 @@
+{
+  "name": "opspulse",
+  "private": true,
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "build": "npm --prefix client run build",
+    "test:integration": "npm --prefix server run test:integration"
+  },
+  "devDependencies": {
+    "@eslint/js": "10",
+    "eslint": "10",
+    "eslint-plugin-react-hooks": "7",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3"
+  }
+}

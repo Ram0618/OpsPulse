@@ -2,16 +2,31 @@
   "name": "server",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "src/app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/start.js",
+    "probe:public": "node scripts/probe-public.js",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:database": "vitest run tests/integration/services.test.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "bcrypt": "^6.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "express-rate-limit": "^8.0.0",
+    "zod": "^4.0.0",
+    "ipaddr.js": "^2.2.0",
+    "node-cron": "^4.0.0",
+    "express": "^5.1.0",
     "dotenv": "^18.0.10",
     "mongoose": "^9.13.6"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.0",
+    "vitest": "^4.0.0"
   }
 }

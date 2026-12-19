@@ -1,0 +1,10 @@
+**/node_modules/
+**/dist/
+**/coverage/
+**/.env*
+.code0/
+**/package-lock.json
+AGENTS.md
+PROJECT_CONTEXT.md
+PROGRESS.md
+docs/CODE0_USAGE.md

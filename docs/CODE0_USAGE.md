@@ -1,5 +1,23 @@
 # Code0 usage log
 
+## December 17, 2026 — Repeated Mongoose warning and startup diagnostics
+
+Ram reported successful local startup followed by repeated query warnings. Code0 traced the warning to lease acquisition and service edits and checked the replacement against the installed Mongoose query implementation. Both operations now explicitly request the updated document. Independent HTTP regression tests assert the exact options, including claim order and update validation. A startup test bound a real HTTP port, served health, reproduced an occupied port and checked sanitized authentication errors with simulated database access. Server tests passed 14/14. Successful startup against the configured database was reported by Ram before this change.
+
+## December 17, 2026 — Browser journey investigation
+
+Ram asked why Edge requested the document but never loaded the driver. In the approved integration task, Code0 added stage reporting, browser stderr and request diagnostics. Two independent runs of the original Edge configuration returned one jsdom pass, one Edge timeout at the document and one database skip. The crash reporter also logged a launch failure. The revised journey exercises sign-in with the registered account and checks resource MIME types before browser launch. See the latest results in PROGRESS.md.
+
+The final browser rerun recorded Edge's DevTools target crash and canceled document navigation after HTTP 200. Chrome exited before any request. Direct asset checks passed for both launches. Only jsdom completed the journey. See the 20:32:42 integration run in PROGRESS.md.
+
+## December 17, 2026 — Monitored URL validation review
+
+During the approved quality review, Code0 traced a submitted URL from the HTTP controller to storage and the outbound probe. The probe rejected embedded credentials, but the input schema permitted storing them. Code0 added a creation/update schema check and an authenticated Supertest request expecting HTTP 400. A subsequent independent Vitest run passed all 12 server tests. Evidence is in server/src/validators/requests.js and server/tests/unit/services.test.mjs.
+
+## December 17, 2026 — Architecture and persistence contracts
+
+Ram asked Code0 to resume task cb90c32d and verify the four models and their indexes. Code0's approved plan called for owner-scoped history and a single open incident per service. A separate Node process loaded the compiled Mongoose models and printed six index declarations. The Incident service index had both `unique: true` and the `resolvedAt: null` partial filter. Supertest independently exercised the app's health route and Vite compiled the React entry point. See the task completion record and the scaffold checkpoint in PROGRESS.md. MongoDB enforcement and Ram's walkthrough are pending.
+
 ## Recording standard
 
 Use the Code0 VS Code extension for 3–5 meaningful assessment activities. Capture the date, task, prompt, actual findings or suggestions, actions taken, independent verification, outcome and evidence reference. Distinguish Code0 work from supplementary Codex use. Keep credentials out of all evidence. The entries below are preliminary setup activities and are excluded from the meaningful-activity tally. Prompt excerpts identify the original requests in the CodeZero conversation.
