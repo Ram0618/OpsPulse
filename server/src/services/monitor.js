@@ -14,9 +14,9 @@ async function run(filter, manual) {
     if (manual) throw error(429, 'Check capacity reached');
     return;
   }
-  active++;
   const token = randomUUID();
   let service;
+  active++;
   try {
     const now = new Date();
     service = await Service.findOneAndUpdate(
@@ -71,16 +71,20 @@ async function run(filter, manual) {
       );
       return check;
     });
-  } finally {
-    try {
-      if (service)
+  } catch (err) {
+    if (service) {
+      try {
         await Service.updateOne(
           { _id: service._id, leaseToken: token },
           { $unset: { leaseToken: 1, leaseUntil: 1 } },
         );
-    } finally {
-      active--;
+      } catch {
+        // The lease can expire on its own. Preserve the original check error.
+      }
     }
+    throw err;
+  } finally {
+    active--;
   }
 }
 const manual = (owner, id) => run({ _id: id, owner }, true);

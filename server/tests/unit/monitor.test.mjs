@@ -139,7 +139,12 @@ it('runs the manual route and scheduler tick through claims, checks and fenced w
   const claim = vi.spyOn(Service, 'findOneAndUpdate').mockResolvedValue(null);
   claim.mockResolvedValueOnce(service);
   vi.spyOn(Service, 'exists').mockResolvedValue(true);
-  const update = vi.spyOn(Service, 'updateOne').mockResolvedValue({ modifiedCount: 1 });
+  const update = vi
+    .spyOn(Service, 'updateOne')
+    .mockImplementation(async (_filter, _update, options) => {
+      if (!options?.session) throw Error('Fallback cleanup unavailable');
+      return { modifiedCount: 1 };
+    });
   vi.spyOn(mongoose.connection, 'transaction').mockImplementation((fn) => fn({}));
   const failure = { healthy: false, httpStatus: 503, latencyMs: 22, failureReason: 'HTTP 503' };
   const recovery = { healthy: true, httpStatus: 200, latencyMs: 12 };
@@ -155,6 +160,7 @@ it('runs the manual route and scheduler tick through claims, checks and fenced w
       .post('/api/services/' + id + '/checks')
       .set('Authorization', 'Bearer ' + token);
   expect((await run().expect(201)).body.data).toMatchObject(failure);
+  expect(update).toHaveBeenCalledTimes(1);
   expect(claim.mock.calls[0][0]).toMatchObject({ _id: id, owner });
   expect(update.mock.calls[0][0]).toMatchObject({ intervalSeconds: 60 });
   expect(claim.mock.calls[0][2]).toEqual({ returnDocument: 'after', sort: { nextDue: 1 } });
@@ -177,6 +183,52 @@ it('runs the manual route and scheduler tick through claims, checks and fenced w
   for (const [filter] of claim.mock.calls)
     expect(filter).toMatchObject({ owner, _id: id, nextDue: { $lte: expect.any(Date) } });
 });
+
+it.each(['succeeds', 'fails'])(
+  'releases capacity and keeps the commit error when lease cleanup %s',
+  async (cleanup) => {
+    const service = {
+      _id: 'service',
+      owner: 'owner',
+      intervalSeconds: 60,
+      url: 'https://example.test',
+    };
+    const claim = vi
+      .spyOn(Service, 'findOneAndUpdate')
+      .mockResolvedValue(null)
+      .mockResolvedValueOnce(service);
+    vi.spyOn(transport, 'probe').mockResolvedValue({
+      healthy: true,
+      httpStatus: 200,
+      latencyMs: 1,
+    });
+    const session = {};
+    const commitError = Error('Commit failed');
+    vi.spyOn(mongoose.connection, 'transaction').mockImplementation(async (work) => {
+      await work(session);
+      throw commitError;
+    });
+    vi.spyOn(Check, 'create').mockImplementation(async (rows) => rows);
+    vi.spyOn(Incident, 'updateOne').mockResolvedValue({});
+    const update = vi.spyOn(Service, 'updateOne').mockResolvedValueOnce({ modifiedCount: 1 });
+    if (cleanup === 'fails') update.mockRejectedValueOnce(Error('Cleanup unavailable'));
+    else update.mockResolvedValueOnce({ modifiedCount: 1 });
+
+    await expect(monitor.manual(service.owner, service._id)).rejects.toBe(commitError);
+    const { leaseToken } = claim.mock.calls[0][1].$set;
+    expect(leaseToken).toEqual(expect.any(String));
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenNthCalledWith(
+      2,
+      { _id: service._id, leaseToken },
+      { $unset: { leaseToken: 1, leaseUntil: 1 } },
+    );
+
+    claim.mockClear();
+    await monitor.tick();
+    expect(claim).toHaveBeenCalledTimes(4);
+  },
+);
 
 it('preserves both validated families for Node and honors single-family lookups', async () => {
   vi.spyOn(Resolver.prototype, 'resolve4').mockResolvedValue(['93.184.216.34']);
