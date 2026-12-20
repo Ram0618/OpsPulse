@@ -18,6 +18,15 @@ Ram used the CodeZero VS Code extension with Codex as its provider. He used Code
 
 **Implementation and verification.** Fallback cleanup now runs after failure when the worker acquired a service and matches its ID and lease token. The worker releases its capacity slot on exit. Simulated persistence tests checked HTTP 201, original-error preservation and reuse of all four slots. The backend run moved from **23 passed, 2 failed** to **25 passed**. [Commit 057836f](https://github.com/Ram0618/OpsPulse/commit/057836f)
 
+<details>
+<summary>Git Tree review of monitoring lease cleanup</summary>
+
+![Git Tree diff of the error handler in server/src/services/monitor.js](Codezero_images/git-diff.png)
+
+The diff moves fallback lease cleanup into `catch`. The update matches both the service ID and the worker’s lease token before clearing the lease.
+
+</details>
+
 ## 3. Validate frontend API responses
 
 **Objective and request.** Reproduce a dashboard stuck loading and a misleading check confirmation, then correct the shared client behavior.
@@ -34,6 +43,19 @@ Ram used the CodeZero VS Code extension with Codex as its provider. He used Code
 
 **Decision and verification.** Tracing the call sites distinguished the manual route's rate limit from shared worker capacity. Ram selected two gaps for the regression plan: consistent classification across history, incidents and reports, and the remaining HTTP time budget after DNS resolution. [Monitoring implementation](../server/src/services/monitor.js)
 
+<details>
+<summary>Repository graph and monitoring dependencies</summary>
+
+![CodeZero repository graph with client and server module clusters](Codezero_images/dependency-graph.png)
+
+The Graph view groups client modules in blue and server modules in green. On the server, the arrows connect routes to controllers and controllers to services.
+
+![Highlighted imports into and out of the monitoring service](Codezero_images/function-tracing.png)
+
+The file-level trace shows where to inspect the shared monitoring path. Both `api.js` and `start.js` import `monitor.js`, which in turn imports `probe.js` and `incidents.js`.
+
+</details>
+
 ## 5. Execute the approved monitoring regression plan
 
 **Objective and request.** Add deterministic regression coverage while preserving production behavior. Ram approved the four-task plan in Planned mode and used Coffee Mode for execution.
@@ -46,6 +68,19 @@ Ram used the CodeZero VS Code extension with Codex as its provider. He used Code
 4. Four concurrent manual checks, overflow at capacity, persisted unknown results after timeout and admission of a second batch of four.
 
 **Verification and outcome.** The offline backend suite passed **29/29** across seven files. The added database-native case seeds contradictory historical flags and checks the dashboard through its HTTP route. Its live execution remains pending. [Probe and capacity tests](../server/tests/unit/monitor.test.mjs) · [Reporting tests](../server/tests/unit/reports.test.mjs) · [Database integration case](../server/tests/integration/services.test.mjs)
+
+<details>
+<summary>Plan approval and Coffee Mode execution</summary>
+
+![Planned mode showing the revised regression plan, verification commands and Approve plan button](Codezero_images/planned-mode.png)
+
+Ram requested a distinction between offline assertions and database checks before implementation. Planned mode presents the revised plan and its commands for his approval.
+
+![Coffee Mode with Ram’s approval and four of four tasks complete](Codezero_images/coffee-mode.png)
+
+The Tasks panel records Ram’s approval and shows 4/4 tasks complete. Two covered classification consistency and two covered the monitoring deadline.
+
+</details>
 
 ### Independent review
 
