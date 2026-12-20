@@ -245,7 +245,6 @@ OpsPulse/
 ├── docs/
 │   └── CODE0_USAGE.md
 ├── Dockerfile
-├── PROGRESS.md
 ├── README.md
 └── package.json
 ```
@@ -367,8 +366,6 @@ npm --prefix server run test:database
 
 Database integration tests are skipped when the dedicated test URI is unavailable.
 
-Detailed verification results, debugging history and outstanding verification items are documented in [PROGRESS.md](PROGRESS.md).
-
 ## Continuous Integration
 
 GitHub Actions automates code quality and verification checks for repository changes, including formatting, linting, automated tests and production builds.
@@ -418,7 +415,6 @@ Detailed activities, findings and verification evidence are available in [CODE0_
 ## Documentation
 
 - [CodeZero Usage and Engineering Activities](docs/CODE0_USAGE.md)
-- [Development and Verification History](PROGRESS.md)
 
 ## Author
 

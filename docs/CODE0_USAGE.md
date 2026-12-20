@@ -84,4 +84,4 @@ The Tasks panel records Ram’s approval and shows 4/4 tasks complete. Two cover
 
 ### Independent review
 
-Codex performed the independent audit and follow-up test-quality corrections. The corrections completed Prettier formatting, left a single offline Vitest config, supplied MongoDB's summary fields in both fixtures and asserted that the overflow promise rejects with status 429. The corrected suites passed **29 backend and 27 frontend tests**. Codex also consolidated the final documentation and verification log. The historical Atlas pass applies to `541a790`; the latest offline results cover simulated persistence. [Verification log](../PROGRESS.md)
+Codex performed the independent audit and follow-up test-quality corrections. The corrections completed Prettier formatting, left a single offline Vitest config, supplied MongoDB's summary fields in both fixtures and asserted that the overflow promise rejects with status 429. The corrected suites passed **29 backend and 27 frontend tests**. Codex also consolidated the final documentation and verification log. The historical Atlas pass applies to `541a790`; the latest offline results cover simulated persistence.
