@@ -15,6 +15,18 @@ const monitor = require('../../src/services/monitor');
 const uri = process.env.OPSPULSE_TEST_MONGO_URI;
 const runId = randomUUID();
 const users = [];
+async function register(label) {
+  const email = label + '-' + runId + '@example.test';
+  const response = await request(app)
+    .post('/api/auth/register')
+    .send({ email, password: randomUUID() })
+    .expect(201);
+  const token = response.body.data.token;
+  const user = { email, _id: auth.verify(token), services: [] };
+  users.push(user);
+  return { user, authorization: 'Bearer ' + token };
+}
+
 describe.skipIf(!uri)('isolated records in opspulse_test', () => {
   beforeAll(async () => {
     vi.stubEnv('JWT_SECRET', randomUUID());
@@ -39,17 +51,6 @@ describe.skipIf(!uri)('isolated records in opspulse_test', () => {
         );
       }
     }
-    const register = async (label) => {
-      const email = label + '-' + runId + '@example.test';
-      const response = await request(app)
-        .post('/api/auth/register')
-        .send({ email, password: randomUUID() })
-        .expect(201);
-      const token = response.body.data.token;
-      const user = { email, _id: auth.verify(token), services: [] };
-      users.push(user);
-      return { user, authorization: 'Bearer ' + token };
-    };
     const { user: primaryUser, authorization: owner } = await register('owner');
     const { user: controlUser, authorization: other } = await register('other');
     const base = '/api/services';
@@ -246,4 +247,49 @@ describe.skipIf(!uri)('isolated records in opspulse_test', () => {
     expect(await models.Incident.countDocuments(ref)).toBe(0);
     expect(await models.Check.countDocuments(ref)).toBe(0);
   }, 120000);
+
+  it('aggregates boundary observations by HTTP status in MongoDB', async () => {
+    const { user, authorization } = await register('boundary');
+    const service = await request(app)
+      .post('/api/services')
+      .set('Authorization', authorization)
+      .send({ name: 'Boundary', url: 'https://example.test' })
+      .expect(201);
+    const id = service.body.data._id;
+    user.services.push(id);
+    const ref = {
+      owner: new mongoose.Types.ObjectId(user._id),
+      service: new mongoose.Types.ObjectId(id),
+    };
+    const checkedAt = new Date();
+    const samples = [
+      [199, true, 900],
+      [200, false, 10],
+      [299, false, 30],
+      [300, true, 800],
+      [503, true, 700],
+      [null, false, 5000],
+    ];
+    await models.Check.collection.insertMany(
+      samples.map(([httpStatus, healthy, latencyMs]) => ({
+        ...ref,
+        checkedAt,
+        httpStatus,
+        healthy,
+        latencyMs,
+      })),
+    );
+    const dashboard = await request(app)
+      .get('/api/dashboard')
+      .set('Authorization', authorization)
+      .expect(200);
+    expect(dashboard.body.data).toMatchObject({
+      totalChecks: 6,
+      unknownChecks: 1,
+      conclusiveChecks: 5,
+      successfulChecks: 2,
+      uptime: 40,
+      averageMs: 20,
+    });
+  }, 30000);
 });

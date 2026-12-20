@@ -5,6 +5,10 @@ node_modules/
 dist/
 coverage/
 .code0/
+/AGENTS.md
+/PROJECT_CONTEXT.md
+6b23d6067db42e8b273a5f73.md
+6b268f4a9fdaa47ee652932d.md
 *.log
 
 client/.vite/
