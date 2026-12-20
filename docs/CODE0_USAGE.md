@@ -1,87 +1,77 @@
-# CodeZero engineering activities
+# How I used CodeZero on OpsPulse
 
-Ram used the CodeZero VS Code extension with Codex as its provider. He used CodeZero Git Tree to review changes and approved the regression plan before execution. The requests below summarize the activity record. The local MVP plan `6b23d6067db42e8b273a5f73` records eight completed tasks, from persistence contracts through assessment preparation. The later regression plan `6b268f4a9fdaa47ee652932d` records four completed tasks.
+I used the CodeZero extension in VS Code with Codex as its provider. The initial MVP plan covered eight tasks, from defining what to store in MongoDB to preparing the assessment. These five activities show where the extension helped me understand the code, choose a fix or decide what evidence I needed before accepting a change.
 
-## 1. Trace the repository architecture and workflows
+## 1. Follow a check from sign-in to incident recovery
 
-**Objective and request.** Follow authentication, ownership, manual checks, scheduled checks and incident recovery at `541a790`. Identify failure paths without editing the repository.
+At the MVP checkpoint (`541a790`), I asked CodeZero to trace authentication, ownership and both ways to trigger a check before editing anything. Following a manual request and a scheduled check led to the same worker and the same transaction.
 
-**Capability and findings.** CodeZero's repository analysis traced both monitoring entry points into the same transaction. Controlled experiments exposed a redundant lease release after commit and a client path that accepted an unreadable success response.
+Two cases from the controlled experiments were worth reproducing. A worker could commit a check and still report an error during lease cleanup. In the opposite direction, the UI could report success after receiving an unreadable response. I chose a regression test for each case. Both failed before the fixes. [Pull request #1](https://github.com/Ram0618/OpsPulse/pull/1)
 
-**Decision and verification.** Ram selected both defects for regression tests. The subsequent backend and frontend runs reproduced each failure before the fixes. The two changes are available in [pull request #1](https://github.com/Ram0618/OpsPulse/pull/1).
+## 2. Keep a committed check from being reported as a failure
 
-## 2. Preserve the monitoring transaction outcome
+I asked CodeZero to follow what happened after the transaction returned. The transaction had already released the lease, but a second cleanup ran on the way out. If it threw, the caller could receive HTTP 500 for a check already saved. On a failed check, cleanup could also hide the original error.
 
-**Objective and request.** Reproduce a successful check reported as an error and preserve the original error when fallback cleanup also fails.
-
-**Capability and findings.** CodeZero traced the backend execution and implemented a test-backed correction. The transaction already released the lease, so a second release could turn a committed check into HTTP 500 or mask an earlier failure.
-
-**Implementation and verification.** Fallback cleanup now runs after failure when the worker acquired a service and matches its ID and lease token. The worker releases its capacity slot on exit. Simulated persistence tests checked HTTP 201, original-error preservation and reuse of all four slots. The backend run moved from **23 passed, 2 failed** to **25 passed**. [Commit 057836f](https://github.com/Ram0618/OpsPulse/commit/057836f)
+CodeZero implemented the correction. In Git Tree, I reviewed when the fallback ran and which lease it could clear. Cleanup now runs on failure only if the worker acquired the service. It matches the service ID and lease token, preserves the original error and releases the worker’s capacity slot on exit. With simulated persistence, the tests checked HTTP 201 after a successful commit, the original error on failure and reuse of all four slots. The backend run went from **23 passed and 2 failed** to **25 passed**. [Commit 057836f](https://github.com/Ram0618/OpsPulse/commit/057836f)
 
 <details>
 <summary>Git Tree review of monitoring lease cleanup</summary>
 
 ![Git Tree diff of the error handler in server/src/services/monitor.js](Codezero_images/git-diff.png)
 
-The diff moves fallback lease cleanup into `catch`. The update matches both the service ID and the worker’s lease token before clearing the lease.
+The move from `finally` to `catch` is visible alongside the service ID and lease-token filter I checked during review.
 
 </details>
 
-## 3. Validate frontend API responses
+## 3. Decide when the client can report success
 
-**Objective and request.** Reproduce a dashboard stuck loading and a misleading check confirmation, then correct the shared client behavior.
+A dashboard stuck on its loading screen and a misleading “check completed” message looked like separate UI bugs. I used CodeZero to trace both React callers back to the API client. An HTTP 200 carrying HTML left the dashboard loading. A truncated HTTP 201 still triggered the success message.
 
-**Capability and findings.** CodeZero traced React callers through the API client and exercised malformed responses. HTML returned with HTTP 200 left the dashboard loading. A truncated HTTP 201 triggered a successful check notification.
+I chose to validate the payload each caller expects in the shared client. The fix preserved empty HTTP 204 responses for deletion, request cancellation and sign-out on an authenticated HTTP 401. Retry restored the dashboard, and a malformed check response no longer triggered a confirmation. The frontend run went from **11 passed and 16 failed** to **27 passed**. The jsdom workflow also passed with controlled fixtures. [Commit 0060726](https://github.com/Ram0618/OpsPulse/commit/0060726)
 
-**Implementation and verification.** The client validates the response expected by each caller and preserves empty 204 responses, cancellation and authenticated 401 handling. Retry restored the dashboard and malformed responses no longer produced a success message. The frontend run moved from **11 passed, 16 failed** to **27 passed**. The fixture-backed jsdom journey passed. [Commit 0060726](https://github.com/Ram0618/OpsPulse/commit/0060726)
+## 4. Trace which callers share monitoring behavior
 
-## 4. Map monitoring change impact
+Before choosing more tests, I used the Functions panel and repository graph to find callers of the monitoring service. CodeZero traced the source at `6cf0319`. The API calls `manual()`, and startup schedules `tick()`. Both reach `run()` for probing, persistence and incident transitions.
 
-**Objective and request.** Identify which changes affect both manual and scheduled checks and where regression coverage was missing.
-
-**Capability and findings.** Ram inspected incoming dependencies in the Functions panel and dependency graph. CodeZero checked the source at `6cf0319`: the manual route calls `manual()`, while startup schedules `tick()`. Both reach `run()` for probing, persistence and incident transitions.
-
-**Decision and verification.** Tracing the call sites distinguished the manual route's rate limit from shared worker capacity. Ram selected two gaps for the regression plan: consistent classification across history, incidents and reports, and the remaining HTTP time budget after DNS resolution. [Monitoring implementation](../server/src/services/monitor.js)
+That trace explained why testing the manual route’s rate limit alone would miss a worker-capacity defect. It also helped me narrow the next plan to two questions. Do history, incidents and reports classify the same observation consistently? How much of the five-second deadline remains after DNS resolution? [Monitoring implementation](../server/src/services/monitor.js)
 
 <details>
 <summary>Repository graph and monitoring dependencies</summary>
 
 ![CodeZero repository graph with client and server module clusters](Codezero_images/dependency-graph.png)
 
-The Graph view groups client modules in blue and server modules in green. On the server, the arrows connect routes to controllers and controllers to services.
+The blue cluster contains the React client. In the green server cluster, the arrows lead from routes to controllers and then to services.
 
 ![Highlighted imports into and out of the monitoring service](Codezero_images/function-tracing.png)
 
-The file-level trace shows where to inspect the shared monitoring path. Both `api.js` and `start.js` import `monitor.js`, which in turn imports `probe.js` and `incidents.js`.
+At file level, both `api.js` and `start.js` import `monitor.js`. From there I could follow the imports into `probe.js` and `incidents.js`.
 
 </details>
 
-## 5. Execute the approved monitoring regression plan
+## 5. Approve and run the monitoring regression plan
 
-**Objective and request.** Add deterministic regression coverage while preserving production behavior. Ram approved the four-task plan in Planned mode and used Coffee Mode for execution.
+I asked for deterministic tests that could run offline without changing production behavior. Before approving the plan in Planned mode, I asked CodeZero to distinguish what simulated dependencies could demonstrate from what needed a real database. Coffee Mode then ran the four approved tasks.
 
-**Findings and implementation.** A dashboard fixture initially returned summary totals for a per-service aggregation. Ram asked CodeZero to distinguish those query results and retain the assertions. The four completed tasks in `6b268f4a9fdaa47ee652932d` covered:
+1. Classify HTTP 199, 200, 299 and 300 at the success boundaries and normalize inconsistent health flags in older observations.
+2. Follow an incident through opening, repeated failure and recovery. Two successful responses among five conclusive checks should give 40% uptime and a mean successful response time of 20 ms.
+3. Give DNS and response headers one five-second deadline. With three seconds spent on DNS, headers arriving at 4,999 ms succeed. Missing headers at 5,000 ms produce an unknown result.
+4. Fill all four monitoring slots, reject a fifth manual check with HTTP 429, record the four timeouts as unknown and admit a second batch of four.
 
-1. HTTP classification at 199, 200, 299 and 300, and normalization of inconsistent historical flags.
-2. Incident opening, persistence and recovery, plus dashboard agreement on two successful checks among five conclusive observations (40% uptime, 20 ms mean successful latency).
-3. A single five-second deadline with three seconds consumed by DNS. Headers at 4,999 ms succeed and stalled headers time out at 5,000 ms.
-4. Four concurrent manual checks, overflow at capacity, persisted unknown results after timeout and admission of a second batch of four.
-
-**Verification and outcome.** The offline backend suite passed **29/29** across seven files. The added database-native case seeds contradictory historical flags and checks the dashboard through its HTTP route. Its live execution remains pending. [Probe and capacity tests](../server/tests/unit/monitor.test.mjs) · [Reporting tests](../server/tests/unit/reports.test.mjs) · [Database integration case](../server/tests/integration/services.test.mjs)
+During execution, a fixture returned dashboard totals for a query that expected per-service uptime. I asked CodeZero to correct the fixture and keep the assertions. The offline backend suite passed **29/29 tests across seven files**. A separate database test seeds contradictory historical flags and calls the dashboard HTTP endpoint. Running that specific aggregation case against MongoDB remains pending. [Monitoring tests](../server/tests/unit/monitor.test.mjs) · [Reporting tests](../server/tests/unit/reports.test.mjs) · [Database integration case](../server/tests/integration/services.test.mjs)
 
 <details>
 <summary>Plan approval and Coffee Mode execution</summary>
 
-![Planned mode showing the revised regression plan, verification commands and Approve plan button](Codezero_images/planned-mode.png)
+![Planned mode with the revised regression plan, verification commands and approval button](Codezero_images/planned-mode.png)
 
-Ram requested a distinction between offline assertions and database checks before implementation. Planned mode presents the revised plan and its commands for his approval.
+Before approval, I could read the revised scope and see exactly which verification commands the plan would allow.
 
-![Coffee Mode with Ram’s approval and four of four tasks complete](Codezero_images/coffee-mode.png)
+![Coffee Mode showing plan approval and four completed tasks](Codezero_images/coffee-mode.png)
 
-The Tasks panel records Ram’s approval and shows 4/4 tasks complete. Two covered classification consistency and two covered the monitoring deadline.
+The Tasks panel records my approval and shows 4/4 complete, split evenly between classification consistency and the monitoring deadline.
 
 </details>
 
-### Independent review
+### Additional review with Codex
 
-Codex performed the independent audit and follow-up test-quality corrections. The corrections completed Prettier formatting, left a single offline Vitest config, supplied MongoDB's summary fields in both fixtures and asserted that the overflow promise rejects with status 429. The corrected suites passed **29 backend and 27 frontend tests**. Codex also consolidated the final documentation and verification log. The historical Atlas pass applies to `541a790`; the latest offline results cover simulated persistence.
+I used Codex for a separate review of the tests and documentation. Codex corrected formatting, consolidated the offline Vitest configuration, supplied MongoDB’s summary fields in both fixtures and made the capacity test explicitly assert the HTTP 429 rejection. After those changes, the offline suites passed **29 backend and 27 frontend tests**. Codex also helped me consolidate the verification record for this submission.

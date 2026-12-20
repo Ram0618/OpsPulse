@@ -1,8 +1,8 @@
 # OpsPulse
 
-OpsPulse is a full-stack service monitoring and incident management application built using the MERN stack.
+I built OpsPulse for my Software Developer Intern assessment at Frigga Cloud. I wanted to be able to open a service after an alert and answer three questions from its history. What did the endpoint return? When did the failure start? When did a check confirm recovery?
 
-It helps developers monitor website and API availability, analyze response times, identify failures and track recovery through a centralized dashboard. Each user has an isolated workspace containing their monitored services, observations and incidents.
+OpsPulse checks public websites and APIs, records response times and tracks incidents in a private workspace for each user. I chose to count an HTTP 503 as a failed check and a DNS timeout as unknown. That distinction keeps a failure to reach an endpoint from distorting its reported uptime.
 
 ![OpsPulse dashboard showing response-time samples, observed uptime and service health counts](docs/screenshots/dashboard.png)
 
@@ -34,7 +34,7 @@ The availability canary's history shows when it failed, when it recovered and ho
 
 ### Incident history
 
-The maintenance incident is still open. The two canary incidents show their resolution times and durations.
+At the time of capture, the maintenance incident was open and both canary incidents had recorded recovery times.
 
 ![Incidents page with one open incident and two resolved incidents](docs/screenshots/incidents.png)
 
@@ -196,7 +196,7 @@ Unknown observations are excluded from uptime calculations. Average successful r
 
 ## System Architecture
 
-OpsPulse follows a layered architecture that separates presentation, request handling, business logic and database operations.
+The React client calls an Express API. Controllers validate requests and pass them to services. Manual checks and the scheduler share a monitoring worker so both apply the same deadline, concurrency limit and incident rules. The worker writes each observation and its incident update in one MongoDB transaction.
 
 ```mermaid
 flowchart TD
@@ -309,9 +309,9 @@ Authorization: Bearer <token>
 
 ## Testing and Quality Assurance
 
-The application includes automated backend and frontend tests covering core workflows, error handling and monitoring reliability.
+The backend tests exercise monitoring and incident transitions. The frontend tests cover workspace actions, including how the UI handles failed or malformed API responses.
 
-### Latest Offline Verification
+### Recorded offline results at `e99abe4`
 
 | Check               | Result    |
 | ------------------- | --------- |
@@ -347,7 +347,7 @@ The integration suite exercises application workflows using controlled fixtures 
 
 ### Database Testing
 
-Earlier live MongoDB Atlas integration testing verified:
+The live Atlas run at `541a790` and its restart check covered the following behavior, as recorded in `6dd8d75`.
 
 - User registration and authentication
 - Service CRUD operations
@@ -386,7 +386,7 @@ Run the container with the required environment configuration:
 docker run --rm --env-file server/.env -p 3001:3001 opspulse
 ```
 
-Container execution and hosted deployment have not been independently verified.
+My verification covered the local application. Docker execution and hosted deployment remain unverified.
 
 ## Known Limitations
 
@@ -398,23 +398,7 @@ Container execution and hosted deployment have not been independently verified.
 
 ## AI-Assisted Development
 
-CodeZero was used throughout the engineering workflow for repository exploration, architecture analysis, debugging, dependency tracing and planned regression testing.
-
-Five documented engineering activities demonstrate its application during development:
-
-1. Repository architecture and workflow analysis.
-2. Monitoring lease cleanup defect resolution.
-3. Frontend API response validation and error handling.
-4. Function tracing and dependency impact analysis.
-5. Planned regression testing using Coffee Mode.
-
-Codex also supported implementation, independent review and verification.
-
-Detailed activities, findings and verification evidence are available in [CODE0_USAGE.md](docs/CODE0_USAGE.md).
-
-## Documentation
-
-- [CodeZero Usage and Engineering Activities](docs/CODE0_USAGE.md)
+I used CodeZero in VS Code to trace the monitoring worker, review fixes and run a regression plan I approved. Codex also helped with implementation, reviewed the test fixtures and helped verify the results. My write-up follows five decisions from the original questions through the diffs and test outcomes. [CodeZero engineering activities](docs/CODE0_USAGE.md)
 
 ## Author
 
